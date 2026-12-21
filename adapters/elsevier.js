@@ -6,7 +6,14 @@ import { getElsevierIds } from '../lib/vault.js';
 import { B } from '../lib/i18n.js';
 
 const API = 'https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/tracker/';
-const STATUS = { 3: 'Under Review', 4: 'Required Reviews Complete', 23: 'Under Review' };
+const STATUS = {
+  1: 'Submitted to Journal',
+  2: 'With Editor',
+  3: 'Under Review',
+  4: 'Required Reviews Complete',
+  5: 'Decision in Process',
+  23: 'Under Review',
+};
 
 /** 投稿确认邮件里「Track your submission」链接的样子，后面接 uuid。 */
 export const TRACK_LINK = 'https://track.authorhub.elsevier.com/?uuid=';
@@ -52,20 +59,21 @@ export default {
       try {
         d = JSON.parse(r.text);
       } catch {}
-      if (!r.ok || !d?.PubdNumber) {
+      const manuscriptId = d?.PubdNumber || d?.manuscriptNumber || d?.manuscriptId;
+      if (!r.ok || !manuscriptId) {
         errors.push(B(`${id.slice(0, 8)}…：查不到（HTTP ${r.status}），可能已结束审稿或链接有误`, `${id.slice(0, 8)}…: not found (HTTP ${r.status}); review may have ended or the link is wrong`));
         continue;
       }
       items.push({
-        key: `elsevier:${d.PubdNumber}`,
+        key: `elsevier:${manuscriptId}`,
         platform: 'elsevier',
-        venue: d.JournalName || d.JournalAcronym,
-        manuscriptId: d.PubdNumber,
-        title: d.ManuscriptTitle,
-        status: STATUS[d.Status] || `Unknown status (${d.Status ?? '?'})`,
-        submittedAt: d.SubmissionDate ? d.SubmissionDate * 1000 : null,
-        updatedAt: d.LastUpdated ? d.LastUpdated * 1000 : null,
-        extra: { statusCode: d.Status, revision: d.LatestRevisionNumber, reviewSummary: d.ReviewSummary || null },
+        venue: d.JournalName || d.journalName || d.JournalAcronym || d.journalAcronym,
+        manuscriptId: manuscriptId,
+        title: d.ManuscriptTitle || d.manuscriptTitle,
+        status: STATUS[d.Status || d.statusCode] || d.status || `Unknown status (${d.Status ?? d.statusCode ?? '?'})`,
+        submittedAt: (d.SubmissionDate || d.submissionDate) ? (d.SubmissionDate || d.submissionDate) * 1000 : null,
+        updatedAt: (d.LastUpdated || d.lastUpdated) ? (d.LastUpdated || d.lastUpdated) * 1000 : null,
+        extra: { statusCode: d.Status || d.statusCode, revision: d.LatestRevisionNumber || d.latestRevisionNumber, reviewSummary: d.ReviewSummary || d.reviewSummary || null },
         trackRef: await trackRef(id),
       });
     }
